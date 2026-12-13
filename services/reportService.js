@@ -126,4 +126,19 @@ async function restoreRow(ctx, docId, rowId) {
 
 const list = () => Report.find().sort({ createdAt: -1 });
 
-module.exports = { create, get, updateFromForm, removeRow, restoreRow, list, FORM_COLUMNS };
+const SEARCH_FIELDS = ['doc_id', 'client', 'project_details', 'prep_by', 'contract_details',
+	'doc_details.welder_name', 'doc_details.welder_id', 'doc_details.iqama_no'];
+
+function searchFilter({ query } = {}) {
+	if (query === undefined || query === null || String(query).trim() === '') return {};
+	const rx = new RegExp(String(query).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+	return { $or: SEARCH_FIELDS.map((field) => ({ [field]: rx })) };
+}
+
+async function search({ query, limit = 25, skip = 0 } = {}) {
+	return Report.find(searchFilter({ query })).sort({ createdAt: -1 }).skip(skip).limit(Math.min(Math.max(limit, 1), 100));
+}
+
+const count = (options) => Report.countDocuments(searchFilter(options));
+
+module.exports = { create, get, updateFromForm, removeRow, restoreRow, list, search, count, FORM_COLUMNS };

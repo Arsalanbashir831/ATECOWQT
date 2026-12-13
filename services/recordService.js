@@ -176,16 +176,22 @@ function createRecordService(cfg) {
 	const list = ({ includeDeleted = true } = {}) =>
 		Model.find(includeDeleted ? {} : { isDeleted: { $ne: true } }).sort({ createdAt: -1 });
 
-	async function search({ query, includeDeleted = false, limit = 25, skip = 0 } = {}) {
+	function searchFilter({ query, includeDeleted = false } = {}) {
 		const filter = includeDeleted ? {} : { isDeleted: { $ne: true } };
 		if (!isBlank(query)) {
 			const rx = new RegExp(escapeRegex(String(query).trim()), 'i');
 			filter.$or = cfg.searchFields.map((field) => ({ [field]: rx }));
 		}
-		return Model.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Math.min(Math.max(limit, 1), 100));
+		return filter;
 	}
 
-	return { cfg, allocate, release, create, update, duplicate, softDelete, restore, get, list, search, sanitize };
+	async function search({ query, includeDeleted = false, limit = 25, skip = 0 } = {}) {
+		return Model.find(searchFilter({ query, includeDeleted })).sort({ createdAt: -1 }).skip(skip).limit(Math.min(Math.max(limit, 1), 100));
+	}
+
+	const count = (options) => Model.countDocuments(searchFilter(options));
+
+	return { cfg, allocate, release, create, update, duplicate, softDelete, restore, get, list, search, count, sanitize };
 }
 
 module.exports = { createRecordService, isBlank };

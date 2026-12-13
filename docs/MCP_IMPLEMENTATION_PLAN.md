@@ -181,6 +181,14 @@ Fixes: D1–D13, S7, S8, Q1, Q2, Q3 (optional).
 
 **Exit criteria:** every read tool has a test; a non-supervisor user cannot start the server.
 
+**Phase 3 status: implemented** (`mcp/`, `services/insights.js`, `scripts/create-mcp-token.js`; setup in `mcp/README.md`). Deviations from the steps above:
+
+- Token storage is on the `User` document (`mcpTokenHash`, SHA-256, `select: false`) and is re-verified on every tool call, so revoking or demoting takes effect on a running server.
+- The seven read tools are `search_records`, `get_record`, `dashboard_summary`, `list_expiring_cards`, `find_duplicate_people`, `check_data_quality`, `get_audit_log`. Analysis logic is in `services/insights.js` (reusable by Phase 4 and the web app), not in the MCP layer.
+- Card expiry dates are free text, so `list_expiring_cards` parses several formats (dd/mm/yyyy assumed when ambiguous, flagged `ambiguousDate`) and lists cards with missing or unreadable dates instead of silently skipping them.
+- Tests include a real stdio subprocess and an assertion that no tool changes any collection.
+- Not done yet: a hosted (HTTP) transport; Phase 3 is local stdio only.
+
 ### Phase 4 — MCP write tools · ~3–5 days
 Every write tool: zod input, **`dry_run` defaults to `true`** (returns a diff and a short-lived `confirmToken`); re-calling with `dry_run:false` + the token applies it. Tokens are bound to the exact input hash and expire in 5 minutes. Every applied call writes an `AuditLog` entry with `via:'mcp'`.
 
