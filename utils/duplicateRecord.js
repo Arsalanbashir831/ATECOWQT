@@ -4,6 +4,13 @@ function duplicateRecordData(record, overrides = {}) {
 	delete data._id;
 	delete data.__v;
 	delete data.createdAt;
+	// A copy is a fresh, active record created by whoever duplicated it.
+	delete data.isDeleted;
+	delete data.deletedAt;
+	delete data.deletedBy;
+	delete data.deleteReason;
+	delete data.createdBy;
+	delete data.updatedBy;
 
 	return { ...data, ...overrides };
 }

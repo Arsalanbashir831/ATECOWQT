@@ -45,5 +45,9 @@ const cardSchema = mongoose.Schema({
     tableData: mongoose.Schema.Types.Mixed
 }, { minimize: false })
 
+cardSchema.plugin(require('./plugins/recordMeta'));
+// Unique, but only for documents that actually have the number (legacy rows may not).
+cardSchema.index({ card_no: 1 }, { unique: true, partialFilterExpression: { card_no: { $type: 'string' } } });
+
 const Card = mongoose.model("Card", cardSchema);
 module.exports = Card

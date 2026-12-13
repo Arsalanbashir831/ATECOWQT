@@ -132,5 +132,9 @@ const certificateModel = mongoose.Schema({
 
 })
 
+certificateModel.plugin(require('./plugins/recordMeta'));
+// Unique, but only for documents that actually have the number (legacy rows may not).
+certificateModel.index({ certificateNo: 1 }, { unique: true, partialFilterExpression: { certificateNo: { $type: 'string' } } });
+
 const Certificate = mongoose.model("Certificate", certificateModel);
 module.exports = Certificate

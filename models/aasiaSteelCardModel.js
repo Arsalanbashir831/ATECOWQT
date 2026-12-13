@@ -58,5 +58,9 @@ const aasiaSteelCardSchema = mongoose.Schema({
   temp_card_no: String,
 }, { minimize: false });
 
+aasiaSteelCardSchema.plugin(require('./plugins/recordMeta'));
+// Unique, but only for documents that actually have the number (legacy rows may not).
+aasiaSteelCardSchema.index({ card_no: 1 }, { unique: true, partialFilterExpression: { card_no: { $type: 'string' } } });
+
 const AasiaSteelCard = mongoose.model("AasiaSteelCard", aasiaSteelCardSchema);
 module.exports = AasiaSteelCard;

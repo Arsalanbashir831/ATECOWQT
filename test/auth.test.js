@@ -8,6 +8,9 @@ const cookieParser = require("cookie-parser");
 const mongoose = require("mongoose");
 
 mongoose.set("bufferCommands", false);
+// No database in this test: don't let model index builds wait for a connection and keep the process alive.
+mongoose.set("autoIndex", false);
+mongoose.set("autoCreate", false);
 
 const { authContext } = require("../middleware/auth");
 const { sign } = require("../middleware/jwt");
@@ -35,7 +38,10 @@ let server, base;
 test.before(() => new Promise((resolve) => {
 	server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
 }));
-test.after(() => server.close());
+test.after(() => new Promise((resolve) => {
+	server.close(resolve);
+	server.closeAllConnections(); // drop keep-alive sockets so the process can exit
+}));
 
 const cookie = (role) => `ateco-token=${sign({ role, userId: role, name: role, email: `${role}@x.test` })}`;
 const call = (method, path, who) => fetch(base + path, {
@@ -57,12 +63,14 @@ const SUPERVISOR_ONLY = [
 	["POST", "/card/duplicate/c-1"], ["POST", "/card/delete/c-1"],
 	["GET", "/aasia-steel-card/"], ["POST", "/aasia-steel-card/insert"], ["GET", "/aasia-steel-card/edit/asc-1"],
 	["POST", "/aasia-steel-card/update/asc-1"], ["POST", "/aasia-steel-card/duplicate/asc-1"], ["POST", "/aasia-steel-card/delete/asc-1"],
+	["POST", "/operator/restore/operator_1"], ["POST", "/card/restore/c-1"], ["POST", "/aasia-steel-card/restore/asc-1"],
+	["POST", "/report/restore/1/row/abc"],
 	["POST", "/api/update-all-qr"],
 	["GET", "/supervisor"],
 ];
 const SHARED_WITH_INSPECTOR = [
 	["GET", "/report/"], ["POST", "/report/insert"], ["POST", "/report/edit/1"], ["POST", "/report/update/1"],
-	["POST", "/report/view/1"], ["POST", "/report/delete/w-1/1"],
+	["POST", "/report/view/1"], ["POST", "/report/delete/1/row/abc"],
 ];
 
 for (const [method, path] of SUPERVISOR_ONLY) {
@@ -89,7 +97,7 @@ for (const [method, path] of SHARED_WITH_INSPECTOR) {
 
 test("mutations that used to be GET no longer respond to GET", async () => {
 	for (const path of ["/certificate/delete/certificate_1", "/operator/delete/operator_1", "/card/delete/c-1",
-		"/aasia-steel-card/delete/asc-1", "/certificate/restore/certificate_1", "/report/delete/w-1/1"]) {
+		"/aasia-steel-card/delete/asc-1", "/certificate/restore/certificate_1", "/report/delete/1/row/abc"]) {
 		const res = await call("GET", path, "supervisor");
 		assert.equal(res.status, 404, `GET ${path} should not exist (got ${res.status})`);
 	}

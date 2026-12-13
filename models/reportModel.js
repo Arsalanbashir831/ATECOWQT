@@ -52,8 +52,14 @@ const reportModel = mongoose.Schema({
         project_details: String,
         welder_name: String,
         status : String
-    }]
+    }],
+    // Rows removed from doc_details are archived here (with deletedAt/deletedBy) so they can be restored.
+    deletedRows: [mongoose.Schema.Types.Mixed]
 });
+
+reportModel.plugin(require('./plugins/recordMeta'));
+// Unique, but only for documents that actually have the number (legacy rows may not).
+reportModel.index({ doc_id: 1 }, { unique: true, partialFilterExpression: { doc_id: { $type: 'string' } } });
 
 const Report = mongoose.model("Report", reportModel);
 module.exports = Report;

@@ -74,7 +74,7 @@
                                             <form action="/report/view/<%= report.doc_id %>" method="POST">
                                                 <input type="submit" value="View" />
                                             </form>
-                                            <form action="/report/delete/<%= report.doc_details[i]['welder_id'] %>/<%= report.doc_id %>" method="POST">
+                                            <form action="/report/delete/<%= report.doc_id %>/row/<%= report.doc_details[i]._id %>" method="POST">
                                                 <input type="submit" value="Delete" onclick="return confirm('Are you sure?')" />
                                             </form>
                                         </td>

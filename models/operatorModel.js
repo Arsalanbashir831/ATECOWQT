@@ -127,5 +127,9 @@ const operatorModel = mongoose.Schema({
     updatedBy: String
 });
 
+operatorModel.plugin(require('./plugins/recordMeta'));
+// Unique, but only for documents that actually have the number (legacy rows may not).
+operatorModel.index({ operatorNo: 1 }, { unique: true, partialFilterExpression: { operatorNo: { $type: 'string' } } });
+
 const Operator = mongoose.model("Operator", operatorModel);
 module.exports = Operator;
