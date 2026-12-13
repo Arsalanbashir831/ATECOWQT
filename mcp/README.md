@@ -36,7 +36,7 @@ Which assistants can use this server depends on how they connect to tools:
 |---|---|---|
 | **Claude Code**, **Claude Desktop** | Yes | Local program (stdio) |
 | **Gemini CLI** | Yes | Local program (stdio) |
-| **ChatGPT** | Not yet | Needs a public HTTPS server with OAuth (see below) |
+| **ChatGPT (web)** | Yes, hosted | Public HTTPS + OAuth, served by the web app at `/mcp` (see below) |
 
 All local clients need Node installed and the absolute path to this project. Replace `<userId>`, `<token>` and `/absolute/path/to/ATECOWQT`. Add `"ATECO_MCP_ENABLE_WRITES": "true"` to `env` only when you want write tools (see the next section).
 
@@ -80,8 +80,37 @@ Add to `~/.gemini/settings.json` (all projects) or `.gemini/settings.json` (one 
 - `"$ATECO_MCP_TOKEN"` makes Gemini read the token from your shell environment (`export ATECO_MCP_TOKEN=...` in your shell profile) so it is not stored in the file. You can also paste the token directly.
 - Check with `gemini mcp list`, or `/mcp` inside a session. Gemini's configuration format has been changing between versions; if the server is not picked up, check the current Gemini CLI docs for `mcpServers`.
 
-### ChatGPT (not supported yet)
-ChatGPT connects to **remote** MCP servers only (a public HTTPS address, authenticated with OAuth or not at all). This server runs on a supervisor's own computer, so ChatGPT cannot reach it. Supporting ChatGPT needs a hosted version: an HTTPS MCP endpoint with OAuth sign-in tied to supervisor accounts. That has not been built (plan: Phase 5, "optional remote mode"). Do not expose this server over the internet without authentication: it can read and, with writes enabled, change every record.
+### ChatGPT (web) - hosted connector
+ChatGPT cannot start a local program; it connects to a public HTTPS address and signs in with OAuth. The web app can serve that address itself (`/mcp`), so ChatGPT talks to the same server that hosts the site (for example on Render).
+
+**1. Turn it on (server environment variables, e.g. in Render > Environment)**
+
+| Variable | Value |
+|---|---|
+| `MCP_HTTP_ENABLED` | `true` |
+| `FRONTEND_URL` | the public **https** address of the app, e.g. `https://your-app.onrender.com` (no path). It is also the OAuth issuer. |
+| `MCP_HTTP_ENABLE_WRITES` | `true` only if supervisors may allow changes. Leave unset for read-only. |
+| `MCP_OAUTH_REDIRECT_HOSTS` | optional, extra comma-separated hosts allowed to register as a client. Built in: chatgpt.com, chat.openai.com, platform.openai.com, claude.ai, claude.com, and loopback addresses. |
+
+Redeploy. The log shows `Hosted MCP endpoint enabled at /mcp`. Keep the service to **one instance** (see limits below).
+
+**2. Add it in ChatGPT** (the menus change; OpenAI's current wording may differ)
+1. Settings > Connectors > Advanced, and turn on **Developer mode** (on Business/Enterprise/Edu workspaces an admin must allow custom connectors first).
+2. **Create** a connector: name `ATECO WQT`, MCP server URL `https://your-app.onrender.com/mcp`, authentication **OAuth**.
+3. ChatGPT registers itself and opens ATECO's sign-in page. Enter your **supervisor user ID and password**, optionally tick "Also allow changes", and press **Approve**.
+4. In a chat, enable the connector and ask, for example, "which welder cards expire in 30 days?".
+
+**How it stays safe**
+- Only supervisors can approve. The password is required on every approval; inspectors and wrong passwords get nothing (10 failed tries per 15 minutes per address, and 5 per request).
+- Changes are a separate, unticked-by-default choice, and the same preview-then-confirm rules apply as for the local server (the confirm token, the per-hour limits, strict fields, audit log with your name).
+- Sign-in uses authorization code with PKCE. Access tokens last 1 hour; refresh tokens last 30 days and rotate, and reusing an old one signs the whole connection out. Only hashes of tokens are stored.
+- Disconnecting: remove the connector in ChatGPT, or run `node scripts/revoke-sessions.js <userId>` (this also signs the user out of the website). Demoting or deleting the user cuts the connection on its next call.
+- Only the listed assistant hosts can register as a client, so a stranger's website cannot start a connection to your records.
+
+**Limits to know**
+- Pending confirmations and the hourly write budget live in the server's memory: a restart or a second instance means a preview must be repeated. Run one instance.
+- A sleeping free-tier host may be too slow for ChatGPT's first call; use an always-on instance.
+- This was tested against a simulated ChatGPT sign-in, not the live ChatGPT. If its connector rejects a step, send me the exact message.
 
 ### Running on the VPS (over SSH)
 By default the server runs on the supervisor's own computer and reads photo files from there. To use the production database without exposing MongoDB to the internet, run the server **on the VPS** and let the client start it through SSH. SSH handles sign-in and encryption; nothing is opened publicly.

@@ -25,6 +25,9 @@ Login cookies last 8 hours. Demoting or deleting a user also ends their session 
 | Client setup | `mcp/README.md` |
 On the VPS, supervisors connect over SSH (`mcp/README.md`, "Running on the VPS"); `ATECO_MCP_IMAGE_DIR` is then a folder on the VPS. Revoking takes effect on the assistant's next call. Write tools are off unless the client sets `ATECO_MCP_ENABLE_WRITES=true`; turning writes off again means removing that setting and restarting the client.
 
+## ChatGPT (hosted connector)
+Enable with `MCP_HTTP_ENABLED=true` (+ `FRONTEND_URL`, https). Setup steps are in `mcp/README.md`. Cut a supervisor's ChatGPT connection immediately with `node scripts/revoke-sessions.js <userId>` (also signs them out of the website). Expired OAuth records clean themselves up (MongoDB TTL). Run a single instance.
+
 ## What did the AI (or anyone) change?
 Ask the assistant: "show the audit log for certificate_1042", or use `get_audit_log` filtered by `actor_id` / `since`. Every change records who, when, `via` (`web` or `mcp`), and before/after values for edits. Deletions include the reason.
 

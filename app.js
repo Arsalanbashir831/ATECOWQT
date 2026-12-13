@@ -215,6 +215,15 @@ app.use(cookieParser());
 // Static files first, so asset requests never trigger an authentication lookup.
 app.use(express.static(path.join(__dirname, "public")));
 
+// Hosted MCP endpoint + OAuth for assistants that cannot run a local program (ChatGPT). Off unless enabled.
+// It authenticates with its own Bearer tokens, so it is mounted before the cookie-based authContext.
+if (process.env.MCP_HTTP_ENABLED === "true") {
+	if (!process.env.FRONTEND_URL) { console.error("MCP_HTTP_ENABLED needs FRONTEND_URL (the public https address of this app)."); process.exit(1); }
+	const { createMcpHttp } = require("./mcp/http");
+	app.use(createMcpHttp({ baseUrl: new URL(process.env.FRONTEND_URL).origin, enableWrites: process.env.MCP_HTTP_ENABLE_WRITES === "true" }));
+	console.log("Hosted MCP endpoint enabled at /mcp" + (process.env.MCP_HTTP_ENABLE_WRITES === "true" ? " (writes allowed with explicit approval)" : " (read-only)"));
+}
+
 // Authorization is based on the signed JWT cookie (see middleware/auth.js); there is no server-side session.
 app.use(authContext);
 
