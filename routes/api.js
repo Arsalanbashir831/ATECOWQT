@@ -3,8 +3,12 @@ const qrcode = require('qrcode');
 const cloudinary = require('cloudinary').v2;
 const Card = require('../models/cardModel');
 const Certificate = require('../models/certificateModel');
+const { requireRole } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Bulk maintenance endpoints: supervisors only.
+router.use(requireRole('supervisor'));
 
 // POST /api/update-all-qr
 router.post('/update-all-qr', async (req, res) => {

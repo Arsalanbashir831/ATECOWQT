@@ -2,8 +2,12 @@ var express = require("express");
 var mongoose = require("mongoose");
 
 const Report = require("../models/reportModel");
+const { requireRole } = require("../middleware/auth");
 
 var router = express.Router();
+
+// Reports are the one module inspectors may use; nothing here is public.
+router.use(requireRole("supervisor", "inspector"));
 const generateRandomNumber = () => {
   return Math.floor(Math.random() * 100000000) + 1;
 };
@@ -55,17 +59,19 @@ router.post("/insert", async (req, res) => {
 
 
 
-router.post("/edit/:doc_id", async (req, res) => {
-  let doc_id = req.params.doc_id;
+router.post("/edit/:doc_id", async (req, res, next) => {
+  try {
+    const record = await Report.findOne({ doc_id: req.params.doc_id });
 
-  let record = await Report.findOne({ doc_id: doc_id });
+    if (record) {
+      res.status(200).render("EditReport", { record: record });
+      return;
+    }
 
-  if (record) {
-    res.status(200).render("EditReport", { record: record });
-    return;
+    res.status(404).json({ error: "Not found" });
+  } catch (err) {
+    next(err);
   }
-
-  res.status(404).json({ error: "Not found" });
 });
 router.post("/update/:doc_id", async (req, res) => {
     try {
@@ -143,7 +149,7 @@ router.post("/update/:doc_id", async (req, res) => {
 
   
 
-  router.get("/delete/:doc_id/:id", async (req, res) => {
+  router.post("/delete/:doc_id/:id", async (req, res) => {
     try {
       const doc_id = req.params.doc_id;
       const id = req.params.id
@@ -171,16 +177,19 @@ router.post("/update/:doc_id", async (req, res) => {
     }
   });
   
-router.post("/view/:doc_id", async (req, res) => {
-  let doc_id = req.params.doc_id;
+router.post("/view/:doc_id", async (req, res, next) => {
+  try {
+    const doc_id = req.params.doc_id;
+    const record = await Report.findOne({ doc_id: doc_id });
 
-  const record = await Report.findOne({ doc_id: doc_id });
-
-  if (record) {
-    res.status(200).render("ViewReport", { record: record, doc_id: doc_id , 'session':req.session.user });
-    return;
+    if (record) {
+      res.status(200).render("ViewReport", { record: record, doc_id: doc_id , 'session':req.session.user });
+      return;
+    }
+    res.status(404).json({ error: "Not found" });
+  } catch (err) {
+    next(err);
   }
-  res.status(404).json({ error: "Not found" });
 });
 
 module.exports = router;

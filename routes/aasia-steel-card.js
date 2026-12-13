@@ -4,15 +4,20 @@ const qrcode = require("qrcode");
 const cloudinary = require("cloudinary").v2;
 const AasiaSteelCard = require("../models/aasiaSteelCardModel");
 const { duplicateRecordData, duplicateTableData } = require("../utils/duplicateRecord");
+const { gate } = require("../middleware/auth");
 
 // before Multer runs, assign req.card_no & req.count
 async function computeCardNo(req, res, next) {
-	const last = await AasiaSteelCard.findOne().sort({ _id: -1 });
-	const count = last && last.count >= 1000 ? last.count + 1 : 1000;
-	req.count = count;
-	req.card_no = `asc-${count}`;
-	req.welder_id = `w-${count}`;
-	next();
+	try {
+		const last = await AasiaSteelCard.findOne().sort({ _id: -1 });
+		const count = last && last.count >= 1000 ? last.count + 1 : 1000;
+		req.count = count;
+		req.card_no = `asc-${count}`;
+		req.welder_id = `w-${count}`;
+		next();
+	} catch (err) {
+		next(err);
+	}
 }
 
 function setCardNoFromParam(req, res, next) {
@@ -27,6 +32,8 @@ function requireSupervisor(req, res, next) {
 
 module.exports = (upload) => {
 	const router = express.Router();
+	router.use(gate("supervisor")); // only QR "view" pages are public
+
 
 	// form
 	router.get("/", (req, res) => res.render("insertAasiaSteelCard"));
@@ -100,14 +107,17 @@ module.exports = (upload) => {
 	);
 
 	// EDIT
-	router.get("/edit/:card_no", async (req, res) => {
-		let card_no = req.params.card_no;
-		const record = await AasiaSteelCard.findOne({ card_no: card_no }).exec();
+	router.get("/edit/:card_no", async (req, res, next) => {
+		try {
+			const record = await AasiaSteelCard.findOne({ card_no: req.params.card_no }).exec();
 
-		if (record) {
-			res.render("editAasiaSteelCard", { record: record });
-		} else {
-			res.status(404).json({ Status: "FAILED" });
+			if (record) {
+				res.render("editAasiaSteelCard", { record: record });
+			} else {
+				res.status(404).json({ Status: "FAILED" });
+			}
+		} catch (err) {
+			next(err);
 		}
 	});
 
@@ -231,7 +241,7 @@ module.exports = (upload) => {
 	);
 
 	// DELETE
-	router.get("/delete/:card_no", async (req, res, next) => {
+	router.post("/delete/:card_no", async (req, res, next) => {
 		const cn = req.params.card_no;
 
 		try {

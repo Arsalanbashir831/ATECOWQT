@@ -272,8 +272,10 @@
                     <form action="/operator/edit/<%= operator.operatorNo %>" method="post" style="display: inline;">
                       <button type="submit" class="btn btn-edit">Edit</button>
                     </form>
-                    <a href="/operator/delete/<%= operator.operatorNo %>" class="btn btn-delete" 
-                       onclick="return confirm('Are you sure you want to delete this operator?')">Delete</a>
+                    <form action="/operator/delete/<%= operator.operatorNo %>" method="post" style="display: inline;">
+                      <button type="submit" class="btn btn-delete"
+                         onclick="return confirm('Are you sure you want to delete this operator?')">Delete</button>
+                    </form>
                   </div>
                 </td>
               </tr>

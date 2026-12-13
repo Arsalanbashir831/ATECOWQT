@@ -6,6 +6,7 @@ const Certificate = require("../models/certificateModel");
 const path = require("path"); // Added for serving static files
 const https = require("https");
 const { duplicateRecordData } = require("../utils/duplicateRecord");
+const { gate } = require("../middleware/auth");
 
 function checkFileExists(url) {
 	return new Promise((resolve) => {
@@ -47,57 +48,11 @@ function requireSupervisor(req, res, next) {
 
 module.exports = (upload) => {
 	const router = express.Router();
+	router.use(gate("supervisor")); // only QR "view" pages are public
+
 
 	// show the form
 	router.get("/", (req, res) => res.render("insertCertificate"));
-
-	// test form for debugging
-	router.get("/test", (req, res) => {
-		res.sendFile(path.join(__dirname, '../test-form.html'));
-	});
-
-	// upload test form
-	router.get("/upload-test", (req, res) => {
-		res.sendFile(path.join(__dirname, '../upload-test.html'));
-	});
-
-	// test upload endpoint
-	router.post("/test-upload", upload, (req, res) => {
-		try {
-
-
-			if (req.fileError) {
-				return res.status(400).json({
-					error: 'Upload failed',
-					message: req.fileError.message
-				});
-			}
-
-			if (!req.file) {
-				return res.status(400).json({
-					error: 'No file uploaded',
-					message: 'Please select a file to upload'
-				});
-			}
-
-			res.json({
-				success: true,
-				file: {
-					originalname: req.file.originalname,
-					filename: req.file.filename,
-					path: req.file.path,
-					size: req.file.size,
-					mimetype: req.file.mimetype
-				}
-			});
-		} catch (error) {
-			console.error('Test upload error:', error);
-			res.status(500).json({
-				error: 'Server error',
-				message: error.message
-			});
-		}
-	});
 
 	// handle insert
 	router.post(
@@ -379,7 +334,7 @@ module.exports = (upload) => {
 	);
 
 	// DELETE
-	router.get("/delete/:certificateNo", async (req, res, next) => {
+	router.post("/delete/:certificateNo", async (req, res, next) => {
 		try {
 			const certNo = req.params.certificateNo;
 			const record = await Certificate.findOne({ certificateNo: certNo });
@@ -420,16 +375,6 @@ module.exports = (upload) => {
 	});
 
 	// RESTORE
-	router.get("/restore/:certificateNo", async (req, res, next) => {
-		try {
-			const certNo = req.params.certificateNo;
-			await Certificate.findOneAndUpdate({ certificateNo: certNo }, { isDeleted: false });
-			res.redirect("/supervisor");
-		} catch (err) {
-			next(err);
-		}
-	});
-
 	router.post("/restore/:certificateNo", async (req, res, next) => {
 		try {
 			const certNo = req.params.certificateNo;

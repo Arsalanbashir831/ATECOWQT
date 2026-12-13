@@ -29,7 +29,7 @@
 </style>
 
 <body>
-  <% if (typeof record !=='undefined' && record.isDeleted) { %>
+  <% if (typeof record !=='undefined' && record.isDeleted && typeof auth !== 'undefined' && auth && auth.role === 'supervisor') { %>
     <div class="hide-in-print"
       style="background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; padding: 15px; margin: 15px auto; width: calc(100% - 30px); max-width: 100%; box-sizing: border-box; border-radius: 8px; font-family: Arial, sans-serif; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
       <div>

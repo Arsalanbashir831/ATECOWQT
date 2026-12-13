@@ -1,4 +1,4 @@
-require("dotenv").config();
+const { sessionSecret } = require("./config"); // loads .env and validates secrets
 const createError = require("http-errors");
 const express = require("express");
 const path = require("path");
@@ -6,7 +6,8 @@ const cookieParser = require("cookie-parser");
 const logger = require("morgan");
 const mongoose = require("mongoose");
 const session = require("express-session");
-const { verify } = require('./middleware/jwt');
+const helmet = require("helmet");
+const { authContext } = require("./middleware/auth");
 
 // ––– Cloudinary & Multer setupss –––
 const cloudinary = require("cloudinary").v2;
@@ -96,6 +97,16 @@ const createUploadMiddleware = () => {
 
 const uploadCert = createUploadMiddleware();
 
+// Shared upload restrictions: images only, 5 MB max.
+const imageOnlyUpload = (storage) => multer({
+	storage,
+	fileFilter: (req, file, cb) => {
+		if (file.mimetype.startsWith('image/')) cb(null, true);
+		else cb(new Error('Only image files are allowed'), false);
+	},
+	limits: { fileSize: 5 * 1024 * 1024 }
+});
+
 // --- cards storage+upload ---
 const cardStorage = new CloudinaryStorage({
 	cloudinary,
@@ -107,7 +118,7 @@ const cardStorage = new CloudinaryStorage({
 		resource_type: "image",
 	}),
 });
-const uploadCard = multer({ storage: cardStorage });
+const uploadCard = imageOnlyUpload(cardStorage);
 
 // --- operator storage+upload ---
 const operatorStorage = new CloudinaryStorage({
@@ -120,7 +131,7 @@ const operatorStorage = new CloudinaryStorage({
 		resource_type: "image",
 	}),
 });
-const uploadOperator = multer({ storage: operatorStorage });
+const uploadOperator = imageOnlyUpload(operatorStorage);
 
 // --- aasia steel card storage+upload ---
 const aasiaSteelCardStorage = new CloudinaryStorage({
@@ -195,6 +206,8 @@ app.set("trust proxy", 1);
 app.set("views", path.join(__dirname, "views"));
 app.set("view engine", "ejs");
 
+// Security headers. CSP is off for now: the EJS views rely on inline scripts/styles and CDN assets.
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(logger("dev"));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -202,7 +215,7 @@ app.use(cookieParser());
 
 // Session middleware configuration
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'ateco-super-secret-key-2024',
+  secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -219,17 +232,7 @@ app.use(session({
 
 // JWT authentication context. Existing views can still access req.session,
 // but authorization is based on the signed token rather than server memory.
-app.use((req, res, next) => {
-  const token = req.cookies['ateco-token'];
-  req.auth = token ? verify(token) : null;
-  if (req.auth) {
-    req.session.user = req.auth.role;
-    req.session.userId = req.auth.userId;
-    req.session.userName = req.auth.name;
-    req.session.userEmail = req.auth.email;
-  }
-  next();
-});
+app.use(authContext);
 
 // serve static for your frontend assets
 app.use(express.static(path.join(__dirname, "public")));

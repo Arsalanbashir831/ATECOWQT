@@ -1,7 +1,9 @@
 var express = require('express');
 const User = require('../models/userModel')
 const bcrypt = require('bcryptjs');
-const { sign, verify, cookieOptions } = require('../middleware/jwt');
+const { sign, cookieOptions } = require('../middleware/jwt');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { rateLimit } = require('express-rate-limit');
 const Report = require('../models/reportModel')
 const Card = require('../models/cardModel')
 const Certificate = require('../models/certificateModel')
@@ -9,29 +11,14 @@ const Operator = require('../models/operatorModel')
 const AasiaSteelCard = require('../models/aasiaSteelCardModel')
 var router = express.Router();
 
-// Authentication middleware
-const requireAuth = (req, res, next) => {
-
-  
-  if (req.auth) {
-
-    next();
-  } else {
-
-    res.redirect('/');
-  }
-};
-
-// Role-based access control
-const requireRole = (role) => {
-  return (req, res, next) => {
-    if (req.auth && req.auth.role === role) {
-      next();
-    } else {
-      res.status(403).json({ error: 'Access denied. Insufficient permissions.' });
-    }
-  };
-};
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,                    // failed attempts per IP per window
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts', message: 'Too many failed login attempts. Please try again in 15 minutes.' }
+});
 
 router.get('/', function (req, res, next) {
 
@@ -113,7 +100,7 @@ router.get('/inspector', requireAuth, requireRole('inspector'), async (req, res)
 });
 
 // Enhanced authentication route
-router.post('/auth', async function (req, res) {
+router.post('/auth', loginLimiter, async function (req, res) {
   try {
     const { id, password, user_role } = req.body;
     
@@ -204,22 +191,8 @@ router.get('/check-session', (req, res) => {
   }
 });
 
-// Creates a user with a bcrypt password hash. Keep this endpoint private or
-// disable it after initial provisioning.
-router.post('/auth/register', async (req, res) => {
-  try {
-    const { userId, password, user_role, name, email } = req.body;
-    if (!userId || !password || !user_role || !name || !email || !['supervisor', 'inspector'].includes(user_role)) {
-      return res.status(400).json({ error: 'userId, password, user_role, name and email are required' });
-    }
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const user = await User.create({ userId, password: hashedPassword, user_role, name, email });
-    res.status(201).json({ success: true, user: { userId: user.userId, user_role: user.user_role, name: user.name, email: user.email } });
-  } catch (error) {
-    console.error('Registration error:', error);
-    res.status(500).json({ error: 'Unable to register users' });
-  }
-});
+// NOTE: there is intentionally no public registration endpoint.
+// Create accounts with `node scripts/seed-users.js`.
 
 // Debug route to check session after login
 

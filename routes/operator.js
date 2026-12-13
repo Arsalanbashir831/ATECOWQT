@@ -6,6 +6,7 @@ const Operator = require("../models/operatorModel");
 const path = require("path");
 const awsFormat = require("../utils/awsOperatorFormat");
 const { duplicateRecordData } = require("../utils/duplicateRecord");
+const { gate } = require("../middleware/auth");
 
 async function computeOperatorNo(req, res, next) {
 	try {
@@ -58,57 +59,11 @@ function requireSupervisor(req, res, next) {
 
 module.exports = (upload) => {
 	const router = express.Router();
+	router.use(gate("supervisor")); // only QR "view" pages are public
+
 
 	// show the form
 	router.get("/", (req, res) => res.render("insertOperator", { awsFormat }));
-
-	// test form for debugging
-	router.get("/test", (req, res) => {
-		res.sendFile(path.join(__dirname, '../test-operator-form.html'));
-	});
-
-	// upload test form
-	router.get("/upload-test", (req, res) => {
-		res.sendFile(path.join(__dirname, '../upload-test.html'));
-	});
-
-	// test upload endpoint
-	router.post("/test-upload", upload.single('profile'), (req, res) => {
-		try {
-
-			
-			if (req.fileError) {
-				return res.status(400).json({
-					error: 'Upload failed',
-					message: req.fileError.message
-				});
-			}
-			
-			if (!req.file) {
-				return res.status(400).json({
-					error: 'No file uploaded',
-					message: 'Please select a file to upload'
-				});
-			}
-			
-			res.json({
-				success: true,
-				file: {
-					originalname: req.file.originalname,
-					filename: req.file.filename,
-					path: req.file.path,
-					size: req.file.size,
-					mimetype: req.file.mimetype
-				}
-			});
-		} catch (error) {
-			console.error('Test upload error:', error);
-			res.status(500).json({
-				error: 'Server error',
-				message: error.message
-			});
-		}
-	});
 
 	// handle insert
 	router.post(
@@ -356,7 +311,7 @@ module.exports = (upload) => {
 	);
 
 	// DELETE
-	router.get("/delete/:operatorNo", async (req, res, next) => {
+	router.post("/delete/:operatorNo", async (req, res, next) => {
 		try {
 			const operatorNo = req.params.operatorNo;
 
