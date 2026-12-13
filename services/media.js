@@ -12,6 +12,12 @@ async function uploadQr(viewPath, folder, publicId) {
 	return { url: result.secure_url, assetId: `${folder}/${publicId}` };
 }
 
+// Upload a new photo (https URL or data URI) into a record's folder.
+async function uploadImage(source, folder, publicId) {
+	const result = await cloudinary.uploader.upload(source, { folder, public_id: publicId, overwrite: true, resource_type: 'image' });
+	return { url: result.secure_url, assetId: `${folder}/${publicId}` };
+}
+
 // Copy an existing image into a new record's folder, so deleting one record never removes the other's image.
 async function copyImage(sourceUrl, folder, publicId, { format } = {}) {
 	const options = { folder, public_id: publicId, overwrite: true, resource_type: 'image' };
@@ -39,4 +45,4 @@ async function destroyFolder(folder) {
 	}
 }
 
-module.exports = { buildViewUrl, uploadQr, copyImage, destroy, destroyFolder };
+module.exports = { buildViewUrl, uploadQr, uploadImage, copyImage, destroy, destroyFolder };

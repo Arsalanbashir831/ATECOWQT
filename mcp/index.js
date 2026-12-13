@@ -19,9 +19,10 @@ async function main() {
 	await mongoose.connect(DB);
 	const authenticate = createAuthenticator({ userId: ATECO_MCP_USER_ID, token: ATECO_MCP_TOKEN });
 	const { actor } = await authenticate(); // fail fast, before any client connects
-	console.error(`[mcp] ateco-wqt ready, acting as supervisor "${actor.name}" (${actor.userId}). Read-only.`);
+	const enableWrites = /^(1|true|yes)$/i.test(process.env.ATECO_MCP_ENABLE_WRITES || '');
+	console.error(`[mcp] ateco-wqt ready, acting as supervisor "${actor.name}" (${actor.userId}). ${enableWrites ? 'WRITES ENABLED (preview + confirm).' : 'Read-only.'}`);
 
-	const server = createServer({ authenticate });
+	const server = createServer({ authenticate, enableWrites });
 	await server.connect(new StdioServerTransport());
 
 	const shutdown = async () => { await mongoose.disconnect(); process.exit(0); };

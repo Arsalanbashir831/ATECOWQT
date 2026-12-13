@@ -1,6 +1,7 @@
 // Generic create / update / duplicate / soft-delete / restore for a numbered record type.
 // Entity differences live in the config objects in entities.js; web routes and the MCP server
 // both call these functions so they follow exactly the same rules.
+const crypto = require('crypto');
 const media = require('./media');
 const audit = require('./audit');
 const { nextCount, releaseCount } = require('./numbering');
@@ -48,13 +49,31 @@ function createRecordService(cfg) {
 	const allocate = async () => cfg.allocate(await nextCount(cfg.counter, Model));
 	const release = async (ids) => { try { await releaseCount(cfg.counter, ids && ids.count); } catch (err) { /* a gap is harmless */ } };
 
+	// Fields a caller may set (schema paths minus system-managed ones). Used to give helpful errors.
+	function allowedFields() {
+		return Object.keys(Model.schema.paths).filter((key) => !protectedKeys.has(key) && Model.schema.pathType(key) === 'real').sort();
+	}
+
+	// Keys that sanitize() would silently drop. The MCP tools reject them instead, so an AI is told
+	// about a misspelled or forbidden field rather than believing it was saved.
+	function rejectedKeys(fields) {
+		const kept = sanitize(fields);
+		return Object.keys(fields || {}).filter((key) => !(key in kept) && !isNestedChild(key, kept));
+	}
+	const isNestedChild = (key, kept) => Object.keys(kept).some((parent) => key.startsWith(`${parent}.`));
+
+	// Throws for a create that could not succeed (missing required field / image). No side effects.
+	function validateCreate(fields, { hasImage }) {
+		for (const key of cfg.required || []) {
+			if (isBlank((fields || {})[key])) throw new ValidationError(`${key} is required`);
+		}
+		if (cfg.imageRequired !== false && !hasImage) throw new ValidationError(`${cfg.label} image is required`);
+	}
+
 	async function create(ctx, { fields = {}, imageUrl, allocated } = {}) {
 		let ids = allocated;
 		try {
-			for (const key of cfg.required || []) {
-				if (isBlank(fields[key])) throw new ValidationError(`${key} is required`);
-			}
-			if (cfg.imageRequired !== false && !imageUrl) throw new ValidationError(`${cfg.label} image is required`);
+			validateCreate(fields, { hasImage: Boolean(imageUrl) });
 
 			ids = ids || await allocate();
 			const id = ids[idField];
@@ -83,6 +102,20 @@ function createRecordService(cfg) {
 		}
 	}
 
+	function buildUpdate(before, fields, no, mode) {
+		const data = sanitize(fields);
+		return cfg.prepareUpdate ? cfg.prepareUpdate({ data, existing: before, fields, id: no, mode }) || data : data;
+	}
+
+	// What an update WOULD change, without touching the database, Cloudinary or the audit log.
+	async function planUpdate(no, { fields = {}, mode = 'patch' } = {}) {
+		const existing = await findOrThrow(no);
+		if (existing.isDeleted) throw new ConflictError(`${cfg.label} ${no} is deleted; restore it before editing`);
+		const before = existing.toObject();
+		const data = buildUpdate(before, fields, no, mode);
+		return { existing, changes: audit.diff(before, data), fingerprint: fingerprint(existing) };
+	}
+
 	// mode 'form' = a full HTML form submit (unchecked boxes / removed rows mean "cleared");
 	// mode 'patch' = only the supplied fields change (used by the MCP server).
 	async function update(ctx, no, { fields = {}, imageUrl, mode = 'patch' } = {}) {
@@ -92,8 +125,7 @@ function createRecordService(cfg) {
 		const before = existing.toObject();
 		const assets = assetsFor(no);
 
-		let data = sanitize(fields);
-		data = cfg.prepareUpdate ? cfg.prepareUpdate({ data, existing: before, fields, id: no, mode }) || data : data;
+		let data = buildUpdate(before, fields, no, mode);
 		if (imageUrl) data[imageField] = imageUrl;
 		data.updatedBy = userId(ctx);
 
@@ -191,7 +223,10 @@ function createRecordService(cfg) {
 
 	const count = (options) => Model.countDocuments(searchFilter(options));
 
-	return { cfg, allocate, release, create, update, duplicate, softDelete, restore, get, list, search, count, sanitize };
+	// Changes whenever any stored field changes; lets a confirmation prove the record is still as previewed.
+	const fingerprint = (doc) => crypto.createHash('sha256').update(JSON.stringify(doc.toObject())).digest('hex').slice(0, 24);
+
+	return { cfg, allocate, release, create, update, planUpdate, duplicate, softDelete, restore, get, list, search, count, sanitize, allowedFields, rejectedKeys, validateCreate, fingerprint, assetsFor };
 }
 
 module.exports = { createRecordService, isBlank };

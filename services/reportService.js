@@ -1,5 +1,6 @@
 // Field Record Sheet reports. A report holds many welder rows (doc_details).
 // "Deleting" a row archives it in deletedRows so it can be restored.
+const crypto = require('crypto');
 const Report = require('../models/reportModel');
 const audit = require('./audit');
 const { ValidationError, NotFoundError } = require('./errors');
@@ -50,6 +51,26 @@ async function create(ctx, payload) {
 	return doc;
 }
 
+// Strict check used by the MCP tool (the web form keeps its lenient behaviour): unknown row
+// fields are rejected rather than silently dropped, and every row needs a welder name.
+const ROW_FIELDS = () => Object.keys(Report.schema.path('doc_details').schema.paths).filter((k) => !['_id', '__v'].includes(k)).sort();
+const META_FIELDS = ['prep_by', 'project_details', 'client', 'contract_details'];
+
+function validateStrict(rows, meta) {
+	if (!Array.isArray(rows) || rows.length === 0) throw new ValidationError('A report needs at least one welder row');
+	if (rows.length > 100) throw new ValidationError('A report is limited to 100 welder rows per call');
+	const allowed = new Set(ROW_FIELDS());
+	rows.forEach((row, i) => {
+		if (!row || typeof row !== 'object' || Array.isArray(row)) throw new ValidationError(`Row ${i + 1} must be an object`);
+		const unknown = Object.keys(row).filter((key) => !allowed.has(key));
+		if (unknown.length) throw new ValidationError(`Row ${i + 1} has unknown fields: ${unknown.join(', ')}. Allowed row fields: ${[...allowed].join(', ')}`);
+		if (!row.welder_name || String(row.welder_name).trim() === '') throw new ValidationError(`Row ${i + 1}: welder_name is required`);
+	});
+	const unknownMeta = Object.keys(meta || {}).filter((key) => !META_FIELDS.includes(key));
+	if (unknownMeta.length) throw new ValidationError(`Unknown report fields: ${unknownMeta.join(', ')}. Allowed: ${META_FIELDS.join(', ')}`);
+	if (!meta || !meta.client || String(meta.client).trim() === '') throw new ValidationError('client is required');
+}
+
 async function get(docId) {
 	const doc = await Report.findOne({ doc_id: docId });
 	if (!doc) throw new NotFoundError(`Report ${docId} not found`);
@@ -96,16 +117,16 @@ async function updateFromForm(ctx, docId, body = {}) {
 	return doc;
 }
 
-async function removeRow(ctx, docId, rowId) {
+async function removeRow(ctx, docId, rowId, { reason } = {}) {
 	const doc = await get(docId);
 	const row = doc.doc_details.id(rowId);
 	if (!row) throw new NotFoundError(`Row ${rowId} not found in report ${docId}`);
 
-	doc.deletedRows.push({ ...row.toObject(), deletedAt: new Date(), deletedBy: userId(ctx) });
+	doc.deletedRows.push({ ...row.toObject(), deletedAt: new Date(), deletedBy: userId(ctx), deleteReason: reason });
 	doc.doc_details.pull({ _id: rowId });
 	doc.updatedBy = userId(ctx);
 	await doc.save();
-	await audit.record({ ctx, action: 'softDelete', entity: 'report', entityNo: docId, note: `row ${rowId} (${row.welder_id})` });
+	await audit.record({ ctx, action: 'softDelete', entity: 'report', entityNo: docId, note: `row ${rowId} (${row.welder_id})${reason ? `: ${reason}` : ''}` });
 	return doc;
 }
 
@@ -114,7 +135,7 @@ async function restoreRow(ctx, docId, rowId) {
 	const index = doc.deletedRows.findIndex((row) => String(row && row._id) === String(rowId));
 	if (index < 0) throw new NotFoundError(`Archived row ${rowId} not found in report ${docId}`);
 
-	const { deletedAt, deletedBy, ...row } = doc.deletedRows[index];
+	const { deletedAt, deletedBy, deleteReason, ...row } = doc.deletedRows[index];
 	doc.deletedRows.splice(index, 1);
 	doc.markModified('deletedRows');
 	doc.doc_details.push(row);
@@ -122,6 +143,68 @@ async function restoreRow(ctx, docId, rowId) {
 	await doc.save();
 	await audit.record({ ctx, action: 'restore', entity: 'report', entityNo: docId, note: `row ${rowId}` });
 	return doc;
+}
+
+// ---- targeted edits (used by the MCP tools): merge into the existing data, never rebuild it.
+const fingerprint = (doc) => crypto.createHash('sha256').update(JSON.stringify(doc.toObject())).digest('hex').slice(0, 24);
+
+function checkKeys(patch, allowed, label) {
+	if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length === 0) throw new ValidationError(`${label}: nothing to change`);
+	const unknown = Object.keys(patch).filter((key) => !allowed.includes(key));
+	if (unknown.length) throw new ValidationError(`Unknown or protected fields: ${unknown.join(', ')}. Allowed: ${allowed.join(', ')}`);
+	for (const [key, value] of Object.entries(patch)) {
+		if (value !== null && typeof value === 'object') throw new ValidationError(`${key} must be text`);
+	}
+}
+
+const textPatch = (patch) => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === null ? '' : String(v)]));
+
+function planDetails(doc, patch) {
+	checkKeys(patch, META_FIELDS, 'patch');
+	const next = textPatch(patch);
+	if ('client' in next && next.client.trim() === '') throw new ValidationError('client cannot be blank');
+	return audit.diff(doc.toObject(), next);
+}
+
+async function updateDetails(ctx, docId, patch) {
+	const doc = await get(docId);
+	const changes = planDetails(doc, patch);
+	doc.set(textPatch(patch));
+	doc.updatedBy = userId(ctx);
+	await doc.save();
+	await audit.record({ ctx, action: 'update', entity: 'report', entityNo: docId, changes });
+	return doc;
+}
+
+function planRow(doc, rowId, patch) {
+	const row = doc.doc_details.id(rowId);
+	if (!row) throw new NotFoundError(`Row ${rowId} not found in report ${doc.doc_id}`);
+	checkKeys(patch, ROW_FIELDS().filter((k) => k !== 'serial_no'), 'patch');
+	const next = textPatch(patch);
+	if ('welder_name' in next && next.welder_name.trim() === '') throw new ValidationError('welder_name cannot be blank');
+	return { row, changes: audit.diff(row.toObject(), next) };
+}
+
+async function updateRow(ctx, docId, rowId, patch) {
+	const doc = await get(docId);
+	const { row, changes } = planRow(doc, rowId, patch);
+	row.set(textPatch(patch));
+	doc.updatedBy = userId(ctx);
+	await doc.save();
+	await audit.record({ ctx, action: 'update', entity: 'report', entityNo: docId, changes, note: `row ${rowId} (${row.welder_id || row.welder_name})` });
+	return doc;
+}
+
+async function addRow(ctx, docId, row) {
+	const doc = await get(docId);
+	validateStrict([row], { client: doc.client || 'x' });
+	if (doc.doc_details.length >= 100) throw new ValidationError('A report is limited to 100 welder rows');
+	doc.doc_details.push(row);
+	doc.updatedBy = userId(ctx);
+	await doc.save();
+	const added = doc.doc_details[doc.doc_details.length - 1];
+	await audit.record({ ctx, action: 'update', entity: 'report', entityNo: docId, changes: { rowAdded: row.welder_name }, note: `row ${added._id}` });
+	return { doc, row: added };
 }
 
 const list = () => Report.find().sort({ createdAt: -1 });
@@ -141,4 +224,4 @@ async function search({ query, limit = 25, skip = 0 } = {}) {
 
 const count = (options) => Report.countDocuments(searchFilter(options));
 
-module.exports = { create, get, updateFromForm, removeRow, restoreRow, list, search, count, FORM_COLUMNS };
+module.exports = { fingerprint, planDetails, updateDetails, planRow, updateRow, addRow, create, validateStrict, ROW_FIELDS, META_FIELDS, get, updateFromForm, removeRow, restoreRow, list, search, count, FORM_COLUMNS };

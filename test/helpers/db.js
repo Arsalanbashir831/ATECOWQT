@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const media = require('../../services/media');
 
-const calls = { uploads: [], copies: [], destroyed: [] };
+const calls = { uploads: [], copies: [], images: [], destroyed: [] };
 let server;
 
 async function start() {
@@ -19,12 +19,16 @@ async function stop() {
 
 async function reset() {
 	for (const name of mongoose.modelNames()) await mongoose.model(name).deleteMany({});
-	calls.uploads.length = calls.copies.length = calls.destroyed.length = 0;
+	calls.uploads.length = calls.copies.length = calls.images.length = calls.destroyed.length = 0;
 }
 
 media.uploadQr = async (viewPath, folder, publicId) => {
 	calls.uploads.push({ viewPath, folder, publicId });
 	return { url: `https://cdn.test/${folder}/${publicId}.png`, assetId: `${folder}/${publicId}` };
+};
+media.uploadImage = async (source, folder, publicId) => {
+	calls.images.push({ source: String(source).slice(0, 40), folder, publicId });
+	return { url: `https://cdn.test/${folder}/${publicId}.jpg`, assetId: `${folder}/${publicId}` };
 };
 media.copyImage = async (sourceUrl, folder, publicId) => {
 	calls.copies.push({ sourceUrl, folder, publicId });

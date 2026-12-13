@@ -210,6 +210,16 @@ Every write tool: zod input, **`dry_run` defaults to `true`** (returns a diff an
 
 **Exit criteria:** tests for dry-run/confirm flow, expired/mismatched token rejection, schema rejection of unknown fields, audit rows for every apply, rate-limit behavior.
 
+**Status: implemented (code, uncommitted at time of writing).** Notes and deviations:
+- Writes are **opt-in**: `ATECO_MCP_ENABLE_WRITES=true`. Without it the server exposes only the Phase 3 read tools.
+- Confirm tokens are HMAC-signed by a per-process secret (no database state), bound to supervisor + tool + exact arguments, 5-minute TTL, single use, and also to a **fingerprint of the record**, so a preview goes stale if the record changes before it is applied. Code: `mcp/guard.js`.
+- The write budget is in memory per server process (default 20 writes and 5 deletes per hour), not stored in the database; a restarted server starts fresh.
+- `update_record`, `duplicate_record`, `soft_delete_record`, `restore_record` cover certificate, operator, card and aasiaCard. **Reports:** `create_report`, `update_report_details`, `update_report_row`, `add_report_row`, `delete_report_row` (archives to `deletedRows`, reason required, counts as a delete) and `restore_report_row`. Edits merge into the existing row, so fields without a form input are never wiped (see D5).
+- Unknown/protected fields are rejected with the allowed-field list instead of being silently dropped (the web forms still drop them).
+- `update_record` does not replace the photo; creating/duplicating does.
+- Duplicate-ID warning on create (same iqama already on file) is advisory only.
+- Code: `mcp/writeTools.js`, `mcp/images.js`, `services/recordService.js` (`planUpdate`, `rejectedKeys`, `validateCreate`, `fingerprint`), tests `test/mcp-writes.test.js`.
+
 ### Phase 5 — Hardening and rollout · ~2–3 days
 1. Remaining items: S11–S14, Q3, Q4, D13 (remove `createdAt` getters carefully, update EJS date formatting).
 2. `npm audit fix`, upgrade Express, remove unused deps.
