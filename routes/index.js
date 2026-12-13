@@ -22,7 +22,6 @@ const loginLimiter = rateLimit({
 
 router.get('/', function (req, res, next) {
 
-  
   // Only destroy session if user is not authenticated
   if (req.auth) {
 
@@ -42,15 +41,11 @@ router.get('/', function (req, res, next) {
 router.get('/supervisor', requireAuth, requireRole('supervisor'), async (req, res) => {
   try {
 
-    
     const cardData = await Card.find().sort({ createdAt: -1 }).exec();
     const reportData = await Report.find().sort({ createdAt: -1 }).exec();
     const certificateData = await Certificate.find().sort({ createdAt: -1 }).exec();
     const operatorData = await Operator.find().sort({ createdAt: -1 }).exec();
     const aasiaSteelCardData = await AasiaSteelCard.find().sort({ createdAt: -1 }).exec();
-
-
-
 
     res.render('Supervisor', { 
       cardData, 
@@ -77,11 +72,8 @@ router.get('/supervisor', requireAuth, requireRole('supervisor'), async (req, re
 router.get('/inspector', requireAuth, requireRole('inspector'), async (req, res) => {
   try {
 
-    
     const reportData = await Report.find().sort({ createdAt: -1 }).exec();
-    
 
-    
     res.render('inspector', { 
       reportData,
       user: {
@@ -103,9 +95,7 @@ router.get('/inspector', requireAuth, requireRole('inspector'), async (req, res)
 router.post('/auth', loginLimiter, async function (req, res) {
   try {
     const { id, password, user_role } = req.body;
-    
 
-    
     // Input validation
     if (!id || !password || !user_role) {
 
@@ -128,14 +118,11 @@ router.post('/auth', loginLimiter, async function (req, res) {
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: 'Invalid credentials', message: 'User ID or password is incorrect.' });
     }
-    const token = sign({ sub: String(user._id), userId: user.userId, role: user.user_role, name: user.name, email: user.email });
+    const token = sign({ sub: String(user._id), userId: user.userId, role: user.user_role, name: user.name, email: user.email, tv: user.tokenVersion || 0 });
     res.cookie('ateco-token', token, cookieOptions);
-      
 
-      
       // Log successful login
 
-      
       // Check if this is an AJAX request
       const isAjax = req.headers['x-requested-with'] === 'XMLHttpRequest' || 
                      req.headers['content-type']?.includes('application/x-www-form-urlencoded');
@@ -172,7 +159,8 @@ router.post('/auth', loginLimiter, async function (req, res) {
 });
 
 // Logout route
-router.get('/logout', (req, res) => {
+// POST so a link or image on another site cannot sign people out.
+router.post('/logout', (req, res) => {
   res.clearCookie('ateco-token', { path: '/' });
   res.redirect('/');
 });
@@ -195,6 +183,5 @@ router.get('/check-session', (req, res) => {
 // Create accounts with `node scripts/seed-users.js`.
 
 // Debug route to check session after login
-
 
 module.exports = router;

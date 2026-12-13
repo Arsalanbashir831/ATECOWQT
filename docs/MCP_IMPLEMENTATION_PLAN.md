@@ -228,6 +228,11 @@ Every write tool: zod input, **`dry_run` defaults to `true`** (returns a diff an
 5. Runbook: how to issue/revoke MCP tokens, read the audit log, restore a soft-deleted record, roll back migration.
 6. Rollout: staging → one supervisor in production (read-only) → writes enabled with dry-run → full team.
 
+**Status: implemented except where noted.**
+- Done: S11 (logout is POST-only), S12 (`tokenVersion` revocation checked on every request, tokens last 8 hours, `scripts/revoke-sessions.js`), S13 (Express upgraded to 4.22, unused `jade`, `body-parser`, `express-fileupload`, `debug`, `mongodb` removed, `nodemon` moved to dev), S14 (startup warning when `.env` has several `DB=` lines; your `.env` was not edited), Q3 (`express-session` removed; authorization uses only the signed cookie), Q4 (login-route debris removed; request logging uses `combined` in production), backups (`scripts/backup.js`, tested including a real restore), runbook (`docs/RUNBOOK.md`), client setup for Claude Code/Desktop and Gemini CLI (`mcp/README.md`).
+- Not done: **remote mode** (needed for ChatGPT, which only connects to public HTTPS servers with OAuth), **mongoose 9 upgrade** (the only remaining production `npm audit` findings are in the MongoDB driver bundled with mongoose 7; the fix is a major version), **D13** (`createdAt` getters; display-only, risky to change without browser checks), **Q1** (server-side dashboard pagination), CSRF tokens (mitigated by POST-only + `sameSite=lax`).
+- Auth note: logins issued before this release have no `tokenVersion` and keep working until they expire (at most the old 24 hours); they cannot be revoked individually.
+
 ---
 
 ## 4. Timeline and effort

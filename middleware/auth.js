@@ -1,17 +1,23 @@
 // Authentication / authorization helpers shared by every router.
 const { verify } = require('./jwt');
+const User = require('../models/userModel');
 
-// Populates req.auth (and the legacy req.session mirror used by some routes/views).
-function authContext(req, res, next) {
+// Populates req.auth from the signed cookie. Tokens issued by the login route carry the user's
+// tokenVersion (`tv`); it is checked against the database, so bumping it (or deleting/demoting the
+// user) signs them out immediately. Fails closed: any lookup problem means "not logged in".
+async function authContext(req, res, next) {
   const token = req.cookies && req.cookies['ateco-token'];
-  req.auth = token ? verify(token) : null;
-  if (req.auth && req.session) {
-    req.session.user = req.auth.role;
-    req.session.userId = req.auth.userId;
-    req.session.userName = req.auth.name;
-    req.session.userEmail = req.auth.email;
+  let auth = token ? verify(token) : null;
+  if (auth && typeof auth.tv === 'number') {
+    try {
+      const user = await User.findById(auth.sub).select('tokenVersion user_role').lean();
+      if (!user || (user.tokenVersion || 0) !== auth.tv || user.user_role !== auth.role) auth = null;
+    } catch (err) {
+      auth = null;
+    }
   }
-  res.locals.auth = req.auth;
+  req.auth = auth;
+  res.locals.auth = auth;
   next();
 }
 

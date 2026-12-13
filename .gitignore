@@ -34,3 +34,6 @@ Thumbs.db
 *.swp
 *.swo
 register-users.sh
+
+# local backups (contain real data)
+backups/

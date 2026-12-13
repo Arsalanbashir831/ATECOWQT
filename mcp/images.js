@@ -31,7 +31,8 @@ function inspectImage({ imageUrl, imagePath } = {}) {
 		try { real = fs.realpathSync(imagePath); } catch (err) { throw new ValidationError(`image_path not found: ${imagePath}`); }
 		const allowedDir = process.env.ATECO_MCP_IMAGE_DIR;
 		if (allowedDir) {
-			const root = fs.realpathSync(allowedDir);
+			let root;
+			try { root = fs.realpathSync(allowedDir); } catch (err) { throw new ValidationError('ATECO_MCP_IMAGE_DIR points to a folder that does not exist; fix it in .env'); }
 			if (real !== root && !real.startsWith(root + path.sep)) throw new ValidationError(`image_path must be inside ${allowedDir}`);
 		}
 		const stat = fs.statSync(real);

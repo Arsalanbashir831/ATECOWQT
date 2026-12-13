@@ -64,7 +64,7 @@ router.post("/restore/:doc_id/row/:row_id", requireRole("supervisor"), async (re
 router.post("/view/:doc_id", async (req, res, next) => {
   try {
     const record = await reports.get(req.params.doc_id);
-    res.status(200).render("ViewReport", { record, doc_id: record.doc_id, session: req.session.user });
+    res.status(200).render("ViewReport", { record, doc_id: record.doc_id, session: req.auth.role });
   } catch (err) {
     next(err);
   }

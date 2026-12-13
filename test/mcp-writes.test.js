@@ -656,7 +656,7 @@ test('stdio entry point: write tools appear only when ATECO_MCP_ENABLE_WRITES is
 	const toolNames = async (extraEnv) => {
 		const transport = new StdioClientTransport({
 			command: process.execPath, args: [path.join(__dirname, '..', 'mcp', 'index.js')], cwd: path.join(__dirname, '..'), stderr: 'pipe',
-			env: { PATH: process.env.PATH, DB: mongoose.connection.getClient().s.url, ATECO_MCP_USER_ID: 'sup1', ATECO_MCP_TOKEN: token, ...extraEnv },
+			env: { PATH: process.env.PATH, DB: mongoose.connection.getClient().s.url, ATECO_MCP_USER_ID: 'sup1', ATECO_MCP_TOKEN: token, ATECO_MCP_ENABLE_WRITES: '', ...extraEnv },
 		});
 		const client = new Client({ name: 'stdio-test', version: '1.0.0' });
 		let stderr = '';

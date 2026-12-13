@@ -4,7 +4,7 @@ const { jwtSecret } = require('../config');
 const b64 = value => Buffer.from(value).toString('base64url');
 const hmac = input => crypto.createHmac('sha256', jwtSecret).update(input).digest();
 
-const sign = (payload, expiresIn = 86400) => {
+const sign = (payload, expiresIn = 8 * 3600) => {
   const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = b64(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + expiresIn }));
   const input = `${header}.${body}`;
@@ -32,5 +32,5 @@ const verify = token => {
   }
 };
 
-const cookieOptions = { httpOnly: true, secure: 'auto', sameSite: 'lax', maxAge: 86400000, path: '/' };
+const cookieOptions = { httpOnly: true, secure: 'auto', sameSite: 'lax', maxAge: 8 * 3600 * 1000, path: '/' };
 module.exports = { sign, verify, cookieOptions };

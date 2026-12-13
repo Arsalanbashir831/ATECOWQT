@@ -24,29 +24,79 @@ Example questions: *"Which welder cards expire in the next 45 days?"*, *"Show ev
    ```
    Run it again to replace the token. Revoke with `--revoke`. Revoking, replacing or demoting the user cuts off a running server on its very next call.
 
-2. **Add the server to your AI client.** The server reads the database address from the project's `.env`, so the client only needs the user id and token.
-
-   **Claude Code**
-   ```
-   claude mcp add ateco-wqt \
-     --env ATECO_MCP_USER_ID=<userId> --env ATECO_MCP_TOKEN=<token> \
-     -- node /absolute/path/to/ATECOWQT/mcp/index.js
-   ```
-
-   **Claude Desktop** (`claude_desktop_config.json`)
-   ```json
-   {
-     "mcpServers": {
-       "ateco-wqt": {
-         "command": "node",
-         "args": ["/absolute/path/to/ATECOWQT/mcp/index.js"],
-         "env": { "ATECO_MCP_USER_ID": "<userId>", "ATECO_MCP_TOKEN": "<token>" }
-       }
-     }
-   }
-   ```
+2. **Connect an AI client** (next section). The server reads the database address from the project's `.env`, so a client only needs the user id and token.
 
 3. Restart the client. On start the server checks the token and logs `ready, acting as supervisor "<name>"` to stderr.
+
+## Connecting your AI client
+
+Which assistants can use this server depends on how they connect to tools:
+
+| Client | Works today? | How it connects |
+|---|---|---|
+| **Claude Code**, **Claude Desktop** | Yes | Local program (stdio) |
+| **Gemini CLI** | Yes | Local program (stdio) |
+| **ChatGPT** | Not yet | Needs a public HTTPS server with OAuth (see below) |
+
+All local clients need Node installed and the absolute path to this project. Replace `<userId>`, `<token>` and `/absolute/path/to/ATECOWQT`. Add `"ATECO_MCP_ENABLE_WRITES": "true"` to `env` only when you want write tools (see the next section).
+
+### Claude Code
+```
+claude mcp add ateco-wqt --scope user \
+  --env ATECO_MCP_USER_ID=<userId> --env ATECO_MCP_TOKEN=<token> \
+  -- node /absolute/path/to/ATECOWQT/mcp/index.js
+```
+Check with `claude mcp list`, or `/mcp` inside a session.
+
+### Claude Desktop
+Edit `claude_desktop_config.json` (Settings > Developer > Edit Config), then restart the app:
+```json
+{
+  "mcpServers": {
+    "ateco-wqt": {
+      "command": "node",
+      "args": ["/absolute/path/to/ATECOWQT/mcp/index.js"],
+      "env": { "ATECO_MCP_USER_ID": "<userId>", "ATECO_MCP_TOKEN": "<token>" }
+    }
+  }
+}
+```
+
+### Gemini CLI
+Add to `~/.gemini/settings.json` (all projects) or `.gemini/settings.json` (one project):
+```json
+{
+  "mcpServers": {
+    "ateco-wqt": {
+      "command": "node",
+      "args": ["/absolute/path/to/ATECOWQT/mcp/index.js"],
+      "env": { "ATECO_MCP_USER_ID": "<userId>", "ATECO_MCP_TOKEN": "$ATECO_MCP_TOKEN" },
+      "trust": false
+    }
+  }
+}
+```
+- Keep `"trust": false`. With `true`, Gemini skips its own confirmation prompts for this server.
+- `"$ATECO_MCP_TOKEN"` makes Gemini read the token from your shell environment (`export ATECO_MCP_TOKEN=...` in your shell profile) so it is not stored in the file. You can also paste the token directly.
+- Check with `gemini mcp list`, or `/mcp` inside a session. Gemini's configuration format has been changing between versions; if the server is not picked up, check the current Gemini CLI docs for `mcpServers`.
+
+### ChatGPT (not supported yet)
+ChatGPT connects to **remote** MCP servers only (a public HTTPS address, authenticated with OAuth or not at all). This server runs on a supervisor's own computer, so ChatGPT cannot reach it. Supporting ChatGPT needs a hosted version: an HTTPS MCP endpoint with OAuth sign-in tied to supervisor accounts. That has not been built (plan: Phase 5, "optional remote mode"). Do not expose this server over the internet without authentication: it can read and, with writes enabled, change every record.
+
+### Running on the VPS (over SSH)
+By default the server runs on the supervisor's own computer and reads photo files from there. To use the production database without exposing MongoDB to the internet, run the server **on the VPS** and let the client start it through SSH. SSH handles sign-in and encryption; nothing is opened publicly.
+
+1. In the VPS project's `.env` (keep it `chmod 600`, owned by the app user): `ATECO_MCP_USER_ID`, `ATECO_MCP_TOKEN`, optionally `ATECO_MCP_ENABLE_WRITES=true` and `ATECO_MCP_IMAGE_DIR=/var/www/ateco/mcp-photos` (create the folder).
+2. Point the client at `ssh` instead of `node`:
+   - Claude Code: `claude mcp add ateco-wqt --scope user -- ssh -T user@your-vps node /path/to/ATECOWQT/mcp/index.js`
+   - Claude Desktop / Gemini CLI: `"command": "ssh", "args": ["-T", "user@your-vps", "node /path/to/ATECOWQT/mcp/index.js"]`
+3. Use SSH keys that need no password prompt. Anything the VPS shell prints at login (a banner, an `echo` in `.bashrc`) corrupts the connection.
+4. `image_path` now means a path **on the VPS**, so copy photos there first, or use `image_url` (an https link), which needs no copying.
+
+This setup was not tested over a real SSH connection.
+
+### Which client for which job
+Whatever the client, the same safety rules apply: the supervisor token is checked on every call, and write tools (when enabled) always preview first and need the confirm token. Prefer a client that shows you each tool call before it runs, and read each preview before approving.
 
 ## Enabling writes (Phase 4)
 

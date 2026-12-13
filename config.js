@@ -25,13 +25,17 @@ function resolveSecret(name) {
 }
 
 const jwtSecret = resolveSecret("JWT_SECRET");
-// The session is only a convenience mirror of the JWT, but keep its secret strong too.
-const sessionSecret = process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= MIN_SECRET_LENGTH
-	? process.env.SESSION_SECRET
-	: crypto.createHmac("sha256", jwtSecret).update("session").digest("base64url");
+
+// dotenv silently uses the FIRST `DB=` line, which makes it easy to point at the wrong database.
+// Warn (never printing the values) when .env has more than one.
+try {
+	const lines = require("fs").readFileSync(require("path").join(__dirname, ".env"), "utf8").split(/\r?\n/);
+	const dbLines = lines.filter((line) => /^\s*DB\s*=/.test(line)).length;
+	if (dbLines > 1) console.warn(`WARNING: .env has ${dbLines} DB= lines; only the first is used. Keep exactly one.`);
+} catch (err) { /* no .env file: variables come from the environment */ }
 
 if (isProduction && !process.env.FRONTEND_URL) {
 	fatal("FRONTEND_URL must be set in production (it is encoded into every QR code).");
 }
 
-module.exports = { isProduction, jwtSecret, sessionSecret };
+module.exports = { isProduction, jwtSecret };

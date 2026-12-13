@@ -1,11 +1,10 @@
-const { sessionSecret } = require("./config"); // loads .env and validates secrets
+require("./config"); // loads .env and validates secrets
 const createError = require("http-errors");
 const express = require("express");
 const path = require("path");
 const cookieParser = require("cookie-parser");
 const logger = require("morgan");
 const mongoose = require("mongoose");
-const session = require("express-session");
 const helmet = require("helmet");
 const { authContext } = require("./middleware/auth");
 
@@ -208,34 +207,16 @@ app.set("view engine", "ejs");
 
 // Security headers. CSP is off for now: the EJS views rely on inline scripts/styles and CDN assets.
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(logger("dev"));
+app.use(logger(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
-// Session middleware configuration
-app.use(session({
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    // Let express-session determine this from X-Forwarded-Proto when behind nginx.
-    // A hard-coded `true` drops the cookie when the upstream request is HTTP.
-    secure: 'auto',
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000,
-    sameSite: 'lax'
-  },
-  name: 'ateco-session',
-  proxy: process.env.NODE_ENV === 'production'
-}));
-
-// JWT authentication context. Existing views can still access req.session,
-// but authorization is based on the signed token rather than server memory.
-app.use(authContext);
-
-// serve static for your frontend assets
+// Static files first, so asset requests never trigger an authentication lookup.
 app.use(express.static(path.join(__dirname, "public")));
+
+// Authorization is based on the signed JWT cookie (see middleware/auth.js); there is no server-side session.
+app.use(authContext);
 
 // health check endpoint for deployment and monitoring
 app.get("/healthz", (req, res) => {
